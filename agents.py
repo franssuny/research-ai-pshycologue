@@ -8,7 +8,7 @@ from langchain_groq import ChatGroq
 load_dotenv()
 
 llm = ChatGroq(
-    model=os.getenv("GROQ_MODEL", "llama-3.1-70b-versatile"),
+    model=os.getenv("GROQ_MODEL", "llama-3.1-8b-instant"),
     api_key=os.getenv("GROQ_API_KEY"),
     temperature=0.4,
     max_tokens=None,

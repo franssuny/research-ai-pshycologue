@@ -3,14 +3,14 @@ from textwrap import dedent
 from typing import List
 
 from crewai import Task, Crew, Process
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from database import Message
 from agents import listener_agent, health_info_agent, coach_agent
 
 
 def format_history_for_prompt(messages: List[Message], max_turns: int = 10) -> str:
+    # ambil max_turns terakhir, urut dari paling lama ke terbaru
     msgs = sorted(messages, key=lambda m: m.created_at)[-max_turns:]
     lines = []
     for m in msgs:
@@ -19,19 +19,23 @@ def format_history_for_prompt(messages: List[Message], max_turns: int = 10) -> s
     return "\n".join(lines) if lines else "Belum ada percakapan sebelumnya."
 
 
-async def run_crew_session(
-    db: AsyncSession,
+def run_crew_session(
+    db: Session,
     session_id,
     user_message: str,
 ) -> str:
-    # ambil history dari DB
-    result = await db.execute(
-        select(Message).where(Message.session_id == session_id).order_by(Message.created_at)
+    # 1. ambil riwayat dari DB (SYNC)
+    history_msgs: List[Message] = (
+        db.query(Message)
+        .filter(Message.session_id == session_id)
+        .order_by(Message.created_at.asc())
+        .all()
     )
-    history_msgs: List[Message] = result.scalars().all()
 
-    # history text
+    # 2. format jadi teks untuk prompt
     history_text = format_history_for_prompt(history_msgs)
+
+    # 3. Definisikan tasks
 
     # Listener
     listener_task = Task(
@@ -106,6 +110,7 @@ async def run_crew_session(
         agent=coach_agent,
     )
 
+    # 4. Crew (SYNC)
     crew = Crew(
         agents=[listener_agent, health_info_agent, coach_agent],
         tasks=[listener_task, health_info_task, coach_task],
@@ -113,5 +118,8 @@ async def run_crew_session(
         verbose=False,
     )
 
+    # kickoff() itu SYNC, jangan di-await
     result = crew.kickoff()
+
+    # result kadang bisa object, kadang string; kita paksa string aja
     return str(result)

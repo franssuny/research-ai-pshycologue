@@ -5,9 +5,7 @@ from sqlalchemy.orm import Session
 
 from database import get_db, Session as DbSession, Message, init_db
 from schemas import ChatRequest, ChatResponse
-from crew_runner import run_crew_session   # tetap async, tapi dipanggil dengan await via anyio
-
-import anyio
+from crew_runner import run_crew_session  # SYNC function
 
 app = FastAPI(title="Psych Health Crew (Groq + CrewAI)")
 
@@ -51,10 +49,9 @@ def chat(
     db.add(user_msg)
     db.commit()
 
-    # 3. Jalankan crew (async) → FastAPI sync call via anyio
+    # 3. Jalankan crew (SYNC, langsung panggil fungsi)
     try:
-        reply_text = anyio.run(
-            run_crew_session,
+        reply_text = run_crew_session(
             db,            # db session
             session_id,    # uuid session
             payload.message
